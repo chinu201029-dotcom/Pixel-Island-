@@ -1,0 +1,6 @@
+{
+  "name": "Obsidian Island",
+  "description": "Minimalist smoked-glass monochrome Dynamic Island overlay and interactive studio built with Jetpack Compose and WindowManager.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

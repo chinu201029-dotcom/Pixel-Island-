@@ -1,0 +1,65 @@
+<resources>
+    <string name="app_name">Obsidian Island</string>
+    <string name="studio_tagline">MONOCHROME OVERLAY ARCHITECTURE</string>
+    <string name="fgs_channel_name">Obsidian Island Overlay</string>
+    <string name="fgs_channel_desc">Keeps the smoked-glass Dynamic Island overlay active over other apps.</string>
+    <string name="fgs_notif_title">Obsidian Island Active</string>
+    <string name="fgs_notif_body">Docked to %1$s · Tap to configure geometry or stop.</string>
+    <string name="fgs_action_stop">Stop Overlay</string>
+    <string name="lock_companion_label">Lock Companion</string>
+    <string name="bridge_service_label">Obsidian Island Bridge</string>
+
+    <!-- Modes -->
+    <string name="mode_idle">Idle</string>
+    <string name="mode_media">Media</string>
+    <string name="mode_alert">Alert</string>
+    <string name="mode_progress">Progress</string>
+    <string name="mode_call">Call</string>
+
+    <!-- Corners -->
+    <string name="corner_top_right">Top Right</string>
+    <string name="corner_top_left">Top Left</string>
+    <string name="corner_top_center">Top Center</string>
+    <string name="corner_bottom_right">Bottom Right</string>
+    <string name="corner_bottom_left">Bottom Left</string>
+
+    <!-- Actions & Controls -->
+    <string name="action_open">Open</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_answer">Answer</string>
+    <string name="action_decline">Decline</string>
+    <string name="action_end_call">End Call</string>
+    <string name="action_mute">Mute</string>
+    <string name="action_unmute">Unmute</string>
+    <string name="action_collapse">Collapse island</string>
+    <string name="action_expand">Expand island</string>
+    <string name="action_previous_track">Previous track</string>
+    <string name="action_next_track">Next track</string>
+    <string name="action_play">Play</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_grant">Grant</string>
+    <string name="action_granted">Granted</string>
+    <string name="action_start_overlay">Enable System Overlay</string>
+    <string name="action_stop_overlay">Stop System Overlay</string>
+    <string name="action_simulate_lock">Wake Simulator</string>
+    <string name="action_launch_lock_activity">Launch Lock View</string>
+    <string name="action_unlock_return">Return to Studio</string>
+
+    <!-- Sections -->
+    <string name="section_modes">STATE MATRIX</string>
+    <string name="section_geometry">EDGE-FUSED GEOMETRY</string>
+    <string name="section_system_bridge">WINDOWMANAGER &amp; KEYGUARD BRIDGE</string>
+    <string name="label_edge_inset">Edge Inset</string>
+    <string name="label_flush_bezel">FLUSH BEZEL</string>
+    <string name="label_floating_inset">FLOATING</string>
+    <string name="label_overlay_permission">Draw Over Other Apps</string>
+    <string name="label_overlay_permission_desc">Renders the smoked-glass island system-wide via WindowManager.</string>
+    <string name="label_notification_bridge">Live Notification Bridge</string>
+    <string name="label_notification_bridge_desc">Optional listener to mirror real notifications and active media.</string>
+    <string name="label_lock_companion">Lock-Screen Companion</string>
+    <string name="label_lock_companion_desc">Shows keyguard-safe ambient companion view on screen wake.</string>
+    <string name="label_keyguard_note">Android 12+ suppresses TYPE_APPLICATION_OVERLAY over secure keyguards. Obsidian Island automatically hands off to a keyguard-aware companion Activity when locked.</string>
+    <string name="cd_album_art">Track album cover artwork</string>
+    <string name="cd_status_beacon">Monochrome status beacon</string>
+    <string name="cd_signal_bars">Monochrome audio visualizer</string>
+</resources>
