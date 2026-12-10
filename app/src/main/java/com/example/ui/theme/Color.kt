@@ -2,23 +2,31 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Strictly monochrome obsidian, smoked-glass, pure white, and brushed silver palette.
-// Zero saturated, bright, or neon accent colors.
-val VoidBlack = Color(0xFF040406)
-val ObsidianCanvas = Color(0xFF070709)
-val ObsidianElevated = Color(0xFF0E0E12)
-val ObsidianCard = Color(0xFF121217)
-val SmokedGlassCore = Color(0xEC09090C)
-val SmokedGlassInner = Color(0xCC131318)
-val SmokedGlassHighlight = Color(0x4DFFFFFF)
-val SmokedGlassRim = Color(0x36FFFFFF)
-val SmokedGlassRimSoft = Color(0x14FFFFFF)
+// Pure OLED Pitch-Black Dynamic Island surface tokens
+val IslandPitchBlack = Color(0xFF000000)
+val IslandRimSubtle = Color(0xFF222228)
+val IslandSurfaceElevated = Color(0xFF14141A)
+val IslandControlPill = Color(0xFF24242C)
 
+// Studio dark slate chrome
+val StudioVoid = Color(0xFF09090D)
+val StudioSurface = Color(0xFF121218)
+val StudioCard = Color(0xFF191922)
+val StudioOutline = Color(0xFF2B2B36)
+
+// Crisp typography & neutral grays
 val PureWhite = Color(0xFFFFFFFF)
-val PlatinumWhite = Color(0xFFF4F4F6)
-val BrushedSilver = Color(0xFFA1A1AA)
-val MutedGraphite = Color(0xFF71717A)
-val CharcoalOutline = Color(0xFF27272D)
-val RecessedRail = Color(0xFF1E1E24)
-val ActiveTrackFill = Color(0xFFE4E4E8)
-val InvertedObsidianInk = Color(0xFF08080A)
+val SoftWhite = Color(0xFFF2F2F7)
+val NeutralSilver = Color(0xFFAEAEB2)
+val MutedLabelGray = Color(0xFF8E8E93)
+val TrackBackground = Color(0xFF3A3A3C)
+val DarkInk = Color(0xFF09090D)
+
+// Authentic iPhone Dynamic Island vibrant semantic accents
+val IslandGreen = Color(0xFF30D158)
+val IslandRed = Color(0xFFFF3B30)
+val IslandAmber = Color(0xFFFFD60A)
+val IslandOrange = Color(0xFFFF9F0A)
+val IslandBlue = Color(0xFF0A84FF)
+val IslandIndigo = Color(0xFFBF5AF2)
+val IslandTeal = Color(0xFF64D2FF)

@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,32 +36,28 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.model.IslandMode
+import com.example.model.IslandActivity
 import com.example.model.IslandUiState
 import com.example.ui.island.DynamicIslandSurface
+import com.example.ui.island.IslandActionChip
 import com.example.ui.island.IslandCallbacks
-import com.example.ui.island.MonochromePillButton
-import com.example.ui.theme.LocalObsidianGlass
+import com.example.ui.theme.LocalIslandColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Monochrome Lock-Screen Companion experience shared by both the keyguard-aware
- * LockScreenCompanionActivity and the in-app Wake Simulator.
- */
 @Composable
 fun LockScreenCompanionScreen(
     uiState: IslandUiState,
     isSimulator: Boolean,
     callbacks: IslandCallbacks,
     onDismissCompanion: () -> Unit,
-    onTriggerMode: ((String) -> Unit)? = null
+    onTriggerQuickActivity: ((String) -> Unit)? = null
 ) {
-    val glass = LocalObsidianGlass.current
+    val colors = LocalIslandColors.current
     val timeText = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }
     val dateText = remember {
-        SimpleDateFormat("EEE, MMM dd", Locale.getDefault()).format(Date()).uppercase(Locale.ROOT)
+        SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date())
     }
 
     if (isSimulator) {
@@ -75,9 +70,9 @@ fun LockScreenCompanionScreen(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        glass.canvasVoid,
-                        MaterialTheme.colorScheme.background,
-                        glass.canvasVoid
+                        colors.pillBlack,
+                        colors.studioVoid,
+                        colors.pillBlack
                     )
                 )
             )
@@ -89,148 +84,92 @@ fun LockScreenCompanionScreen(
                 .fillMaxSize()
                 .widthIn(max = 560.dp)
                 .align(Alignment.Center)
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Keyguard Status Header
+            // Top Authentic Dynamic Island pinned at top cutout + Lock Clock beneath it
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(glass.recessedRail.copy(alpha = 0.7f))
-                        .border(0.75.dp, glass.specularBorderTop, RoundedCornerShape(100.dp))
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                DynamicIslandSurface(
+                    primaryActivity = uiState.primaryActivity,
+                    secondaryActivity = uiState.secondaryActivity,
+                    isExpanded = uiState.isExpanded,
+                    calibration = uiState.calibration,
+                    callbacks = callbacks,
+                    maxExpandedWidth = 348.dp
+                )
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
                         imageVector = if (uiState.isDeviceLocked || isSimulator) Icons.Filled.Lock else Icons.Filled.LockOpen,
                         contentDescription = null,
-                        tint = glass.pureWhite,
-                        modifier = Modifier.size(13.dp)
+                        tint = colors.pureWhite.copy(alpha = 0.85f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = dateText,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.neutralSilver
                     )
                     Text(
-                        text = if (isSimulator) {
-                            "LOCK-SCREEN WAKE SIMULATOR"
-                        } else {
-                            "KEYGUARD COMPANION ACTIVE"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = glass.pureWhite
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.displayLarge,
-                    color = glass.pureWhite
-                )
-                Text(
-                    text = dateText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = glass.brushedSilver
-                )
-            }
-
-            // Center Monochrome Companion Island & Keyguard Architecture Note
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                DynamicIslandSurface(
-                    mode = uiState.mode,
-                    isExpanded = uiState.isExpanded,
-                    dockCorner = uiState.dockCorner,
-                    edgeInsetDp = 12f, // Floating centered optical card on lock-screen wake
-                    callbacks = callbacks,
-                    maxExpandedWidth = 344.dp
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(glass.glassSurface.copy(alpha = 0.65f))
-                        .border(0.75.dp, glass.hairlineDivider, RoundedCornerShape(16.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "KEYGUARD RENDERING PATH",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = glass.pureWhite
-                        )
-                        Text(
-                            text = "SHOW_WHEN_LOCKED",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = glass.brushedSilver
-                        )
-                    }
-                    HorizontalDivider(color = glass.hairlineDivider, thickness = 0.5.dp)
-                    Text(
-                        text = stringResource(R.string.label_keyguard_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = glass.brushedSilver
+                        text = timeText,
+                        style = MaterialTheme.typography.displayLarge,
+                        color = colors.pureWhite
                     )
                 }
             }
 
-            // Bottom Companion Controls
+            // Bottom quick triggers + Unlock / Return CTA
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (onTriggerMode != null) {
+                if (onTriggerQuickActivity != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val chips = listOf(
-                            "idle" to "Idle",
+                            "torch" to "Torch",
                             "media" to "Media",
-                            "alert" to "Alert",
-                            "call" to "Call"
+                            "call" to "Call",
+                            "timer" to "Timer"
                         )
                         chips.forEach { (key, label) ->
                             val isActive = when (key) {
-                                "idle" -> uiState.mode is IslandMode.Idle
-                                "media" -> uiState.mode is IslandMode.Media
-                                "alert" -> uiState.mode is IslandMode.Notification
-                                "call" -> uiState.mode is IslandMode.IncomingCall
+                                "torch" -> uiState.primaryActivity is IslandActivity.Torch
+                                "media" -> uiState.primaryActivity is IslandActivity.Media
+                                "call" -> uiState.primaryActivity is IslandActivity.Call
+                                "timer" -> uiState.primaryActivity is IslandActivity.Timer
                                 else -> false
                             }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isActive) glass.pureWhite else glass.recessedRail)
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isActive) colors.pureWhite else colors.pillControlBg)
                                     .border(
                                         0.75.dp,
-                                        if (isActive) glass.pureWhite else glass.hairlineDivider,
-                                        RoundedCornerShape(12.dp)
+                                        if (isActive) colors.pureWhite else colors.pillRim,
+                                        RoundedCornerShape(14.dp)
                                     )
-                                    .clickable { onTriggerMode(key) }
+                                    .clickable { onTriggerQuickActivity(key) }
                                     .testTag("lock_sim_mode_$key"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isActive) glass.invertedInk else glass.brushedSilver,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isActive) colors.darkInk else colors.pureWhite,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -238,26 +177,26 @@ fun LockScreenCompanionScreen(
                     }
                 }
 
-                MonochromePillButton(
+                IslandActionChip(
                     label = if (isSimulator) {
                         stringResource(R.string.action_unlock_return)
                     } else {
-                        "Dismiss Lock Companion"
+                        "Unlock Device"
                     },
-                    inverted = true,
                     icon = Icons.Filled.LockOpen,
+                    backgroundColor = colors.pureWhite,
+                    contentColor = colors.darkInk,
                     onClick = onDismissCompanion,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("lock_companion_dismiss_button")
                 )
 
-                // Subtle swipe indicator bar
                 Box(
                     modifier = Modifier
-                        .size(width = 44.dp, height = 3.dp)
+                        .size(width = 110.dp, height = 4.dp)
                         .clip(CircleShape)
-                        .background(glass.mutedGraphite.copy(alpha = 0.6f))
+                        .background(colors.pureWhite.copy(alpha = 0.45f))
                 )
             }
         }

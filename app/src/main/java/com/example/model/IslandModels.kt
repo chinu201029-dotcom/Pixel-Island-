@@ -2,82 +2,20 @@ package com.example.model
 
 import android.app.PendingIntent
 import android.graphics.Bitmap
-import android.view.Gravity
 import androidx.annotation.DrawableRes
-import androidx.compose.ui.Alignment
 import com.example.R
-
-enum class DockCorner(
-    val displayName: String,
-    val shortCode: String,
-    val windowGravity: Int,
-    val composeAlignment: Alignment,
-    val touchesTop: Boolean,
-    val touchesBottom: Boolean,
-    val touchesStart: Boolean,
-    val touchesEnd: Boolean
-) {
-    TOP_RIGHT(
-        displayName = "Top Right",
-        shortCode = "TR",
-        windowGravity = Gravity.TOP or Gravity.END,
-        composeAlignment = Alignment.TopEnd,
-        touchesTop = true,
-        touchesBottom = false,
-        touchesStart = false,
-        touchesEnd = true
-    ),
-    TOP_LEFT(
-        displayName = "Top Left",
-        shortCode = "TL",
-        windowGravity = Gravity.TOP or Gravity.START,
-        composeAlignment = Alignment.TopStart,
-        touchesTop = true,
-        touchesBottom = false,
-        touchesStart = true,
-        touchesEnd = false
-    ),
-    TOP_CENTER(
-        displayName = "Top Center",
-        shortCode = "TC",
-        windowGravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-        composeAlignment = Alignment.TopCenter,
-        touchesTop = true,
-        touchesBottom = false,
-        touchesStart = false,
-        touchesEnd = false
-    ),
-    BOTTOM_RIGHT(
-        displayName = "Bottom Right",
-        shortCode = "BR",
-        windowGravity = Gravity.BOTTOM or Gravity.END,
-        composeAlignment = Alignment.BottomEnd,
-        touchesTop = false,
-        touchesBottom = true,
-        touchesStart = false,
-        touchesEnd = true
-    ),
-    BOTTOM_LEFT(
-        displayName = "Bottom Left",
-        shortCode = "BL",
-        windowGravity = Gravity.BOTTOM or Gravity.START,
-        composeAlignment = Alignment.BottomStart,
-        touchesTop = false,
-        touchesBottom = true,
-        touchesStart = true,
-        touchesEnd = false
-    );
-
-    companion object {
-        fun fromKey(key: String?): DockCorner =
-            entries.firstOrNull { it.name == key } ?: TOP_RIGHT
-    }
-}
 
 enum class CallPhase {
     RINGING,
     CONNECTED
 }
+
+data class CutoutCalibration(
+    val offsetYDp: Float = 8f,
+    val offsetXDp: Float = 0f,
+    val compactWidthDp: Float = 136f,
+    val compactHeightDp: Float = 36f
+)
 
 data class ShowcaseTrack(
     val title: String,
@@ -86,8 +24,14 @@ data class ShowcaseTrack(
     @DrawableRes val albumArtRes: Int
 )
 
-object MonochromeCatalog {
+object IslandMediaCatalog {
     val tracks: List<ShowcaseTrack> = listOf(
+        ShowcaseTrack(
+            title = "Entropy",
+            artist = "Beach Bunny",
+            durationSec = 221,
+            albumArtRes = R.drawable.img_album_entropy_1796882102446
+        ),
         ShowcaseTrack(
             title = "Nocturne in Graphite",
             artist = "K. Vestergaard",
@@ -109,12 +53,7 @@ object MonochromeCatalog {
     )
 }
 
-sealed interface IslandMode {
-    data class Idle(
-        val statusLabel: String = "STANDBY",
-        val clockText: String = "12:00"
-    ) : IslandMode
-
+sealed interface IslandActivity {
     data class Media(
         val trackTitle: String,
         val artist: String,
@@ -125,7 +64,16 @@ sealed interface IslandMode {
         val durationSec: Int,
         val trackIndex: Int = 0,
         val isLiveSource: Boolean = false
-    ) : IslandMode
+    ) : IslandActivity
+
+    data class Call(
+        val callerName: String,
+        val callerSubtitle: String,
+        val phase: CallPhase = CallPhase.RINGING,
+        val elapsedSec: Int = 0,
+        val isMuted: Boolean = false,
+        val isSpeakerOn: Boolean = false
+    ) : IslandActivity
 
     data class Notification(
         val id: String,
@@ -137,22 +85,47 @@ sealed interface IslandMode {
         val progressLabel: String? = null,
         val contentIntent: PendingIntent? = null,
         val isLiveSource: Boolean = false
-    ) : IslandMode
+    ) : IslandActivity
 
-    data class IncomingCall(
-        val callerName: String,
-        val callerSubtitle: String,
-        val phase: CallPhase = CallPhase.RINGING,
-        val elapsedSec: Int = 0,
-        val isMuted: Boolean = false
-    ) : IslandMode
+    data class Torch(
+        val isOn: Boolean = false,
+        val brightnessFraction: Float = 0.75f,
+        val hardwareStrengthLevel: Int = 1,
+        val maxHardwareLevel: Int = 1,
+        val supportsVariableStrength: Boolean = false,
+        val isHardwareAvailable: Boolean = false
+    ) : IslandActivity
+
+    data class Timer(
+        val label: String = "Timer",
+        val totalSec: Int = 60,
+        val remainingSec: Int = 51,
+        val isRunning: Boolean = true
+    ) : IslandActivity
+
+    data class Charging(
+        val batteryPercent: Int = 86,
+        val isCharging: Boolean = true
+    ) : IslandActivity
+
+    data class Earbuds(
+        val deviceName: String = "AirPods Pro",
+        val leftPercent: Int = 92,
+        val rightPercent: Int = 90,
+        val casePercent: Int = 78,
+        val isConnected: Boolean = true
+    ) : IslandActivity
 }
 
 data class IslandUiState(
-    val mode: IslandMode = IslandMode.Idle(),
+    val primaryActivity: IslandActivity? = null,
+    val secondaryActivity: IslandActivity? = null,
     val isExpanded: Boolean = false,
-    val dockCorner: DockCorner = DockCorner.TOP_RIGHT,
-    val edgeInsetDp: Float = 0f,
+    val calibration: CutoutCalibration = CutoutCalibration(),
+    val torchSnapshot: IslandActivity.Torch = IslandActivity.Torch(),
+    val liveBatteryPercent: Int = 86,
+    val isDeviceCharging: Boolean = false,
+    val connectedAudioDeviceName: String? = null,
     val isOverlayServiceRunning: Boolean = false,
     val isOverlayPermissionGranted: Boolean = false,
     val isNotificationAccessGranted: Boolean = false,
@@ -161,4 +134,7 @@ data class IslandUiState(
     val isDeviceLocked: Boolean = false,
     val isLockSimulatorActive: Boolean = false,
     val statusBanner: String? = null
-)
+) {
+    val isIdle: Boolean get() = primaryActivity == null && secondaryActivity == null
+    val hasMinimalSplit: Boolean get() = primaryActivity != null && secondaryActivity != null && !isExpanded
+}

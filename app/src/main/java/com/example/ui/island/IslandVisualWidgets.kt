@@ -1,14 +1,13 @@
 package com.example.ui.island
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -18,13 +17,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -33,63 +33,65 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.LocalObsidianGlass
+import com.example.ui.theme.LocalIslandColors
 
 /**
- * Monochrome 5-bar equalizer that mounts an infinite transition ONLY while actively animating.
- * When idle or paused, zero animation loops run in composition.
+ * Multi-bar iOS Dynamic Island waveform visualizer.
+ * Mounts an animation loop ONLY when isAnimating is true (zero idle overhead).
  */
 @Composable
-fun MonochromeEqualizerBars(
+fun DynamicWaveformBars(
     isAnimating: Boolean,
+    barColors: List<Color>,
     modifier: Modifier = Modifier,
-    barHeight: Dp = 14.dp,
-    barWidth: Dp = 2.dp
+    barHeight: Dp = 15.dp,
+    barWidth: Dp = 2.4.dp,
+    barSpacing: Dp = 2.dp
 ) {
-    val glass = LocalObsidianGlass.current
     val eqDesc = stringResource(R.string.cd_signal_bars)
+    val count = barColors.size.coerceAtLeast(4)
 
     if (!isAnimating) {
-        // Completely static resting bars — zero animation overhead
-        val staticFractions = listOf(0.28f, 0.52f, 0.36f, 0.62f, 0.28f)
+        val restFractions = listOf(0.28f, 0.48f, 0.34f, 0.56f, 0.38f, 0.26f)
         Row(
             modifier = modifier
                 .height(barHeight)
                 .semantics { contentDescription = eqDesc },
-            horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+            horizontalArrangement = Arrangement.spacedBy(barSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            staticFractions.forEach { fraction ->
+            repeat(count) { idx ->
+                val color = barColors[idx % barColors.size]
                 Box(
                     modifier = Modifier
                         .width(barWidth)
-                        .height(barHeight * fraction)
-                        .clip(RoundedCornerShape(1.dp))
-                        .background(glass.mutedGraphite)
+                        .height(barHeight * restFractions[idx % restFractions.size])
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(color.copy(alpha = 0.5f))
                 )
             }
         }
         return
     }
 
-    val transition = rememberInfiniteTransition(label = "monochrome_eq")
-    val durations = listOf(460, 380, 540, 410, 500)
-    val mins = listOf(0.22f, 0.30f, 0.18f, 0.28f, 0.20f)
-    val maxs = listOf(0.88f, 1.00f, 0.78f, 0.96f, 0.84f)
+    val transition = rememberInfiniteTransition(label = "island_waveform")
+    val durations = listOf(420, 340, 490, 370, 460, 390)
+    val minVals = listOf(0.20f, 0.30f, 0.24f, 0.32f, 0.22f, 0.26f)
+    val maxVals = listOf(0.86f, 1.00f, 0.78f, 0.96f, 0.88f, 0.76f)
 
-    val animatedScales = durations.indices.map { i ->
+    val scales = List(count) { idx ->
         transition.animateFloat(
-            initialValue = mins[i],
-            targetValue = maxs[i],
+            initialValue = minVals[idx % minVals.size],
+            targetValue = maxVals[idx % maxVals.size],
             animationSpec = infiniteRepeatable(
                 animation = tween(
-                    durationMillis = durations[i],
-                    delayMillis = i * 45,
+                    durationMillis = durations[idx % durations.size],
+                    delayMillis = idx * 42,
                     easing = FastOutSlowInEasing
                 ),
                 repeatMode = RepeatMode.Reverse
             ),
-            label = "eq_bar_$i"
+            label = "wave_$idx"
         )
     }
 
@@ -97,86 +99,79 @@ fun MonochromeEqualizerBars(
         modifier = modifier
             .height(barHeight)
             .semantics { contentDescription = eqDesc },
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+        horizontalArrangement = Arrangement.spacedBy(barSpacing),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        animatedScales.forEachIndexed { index, scaleState ->
-            val barColor = if (index % 2 == 1) glass.pureWhite else glass.brushedSilver
+        repeat(count) { idx ->
+            val color = barColors[idx % barColors.size]
             Box(
                 modifier = Modifier
                     .width(barWidth)
                     .height(barHeight)
-                    .graphicsLayer {
-                        scaleY = scaleState.value
-                    }
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(barColor)
+                    .graphicsLayer { scaleY = scales[idx].value }
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(color)
             )
         }
     }
 }
 
 /**
- * Restrained monochrome ring pulse mounted ONLY while an incoming call is actively ringing.
+ * Apple-style circular progress ring for Charging, Earbuds battery, and Timer gauges.
  */
 @Composable
-fun MonochromeAcousticPulse(
-    isRinging: Boolean,
+fun CircularChargeRing(
+    progress: Float,
+    color: Color,
     modifier: Modifier = Modifier,
-    baseSize: Dp = 44.dp,
-    content: @Composable () -> Unit
+    size: Dp = 20.dp,
+    strokeWidth: Dp = 2.6.dp,
+    trackColor: Color = color.copy(alpha = 0.24f),
+    centerContent: (@Composable () -> Unit)? = null
 ) {
-    val glass = LocalObsidianGlass.current
+    val clamped = progress.coerceIn(0f, 1f)
+    val ringDesc = stringResource(R.string.cd_battery_ring)
 
     Box(
-        modifier = modifier.size(baseSize + 14.dp),
+        modifier = modifier
+            .size(size)
+            .semantics { contentDescription = ringDesc },
         contentAlignment = Alignment.Center
     ) {
-        if (isRinging) {
-            val transition = rememberInfiniteTransition(label = "call_ring_pulse")
-            val progress by transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1500, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "ring_expand"
+        Canvas(modifier = Modifier.size(size)) {
+            val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = stroke
             )
-            Box(
-                modifier = Modifier
-                    .size(baseSize)
-                    .graphicsLayer {
-                        val s = 1f + (progress * 0.34f)
-                        scaleX = s
-                        scaleY = s
-                        alpha = (1f - progress) * 0.55f
-                    }
-                    .border(1.dp, glass.pureWhite, CircleShape)
+            drawArc(
+                color = color,
+                startAngle = -90f,
+                sweepAngle = 360f * clamped,
+                useCenter = false,
+                style = stroke
             )
         }
-        Box(
-            modifier = Modifier.size(baseSize),
-            contentAlignment = Alignment.Center
-        ) {
-            content()
-        }
+        centerContent?.invoke()
     }
 }
 
 /**
- * Sleek monochrome progress rail with optional interactive scrub support.
+ * Interactive pill scrub bar used for Media playback, Notification transfers, and Torch brightness.
  */
 @Composable
-fun SmokedGlassProgressBar(
+fun IslandScrubBar(
     progress: Float,
+    activeColor: Color,
     modifier: Modifier = Modifier,
-    height: Dp = 4.dp,
+    height: Dp = 5.dp,
+    trackColor: Color = LocalIslandColors.current.trackRail,
     onSeek: ((Float) -> Unit)? = null
 ) {
-    val glass = LocalObsidianGlass.current
     val clamped = progress.coerceIn(0f, 1f)
-
     val gestureModifier = if (onSeek != null) {
         Modifier
             .pointerInput(onSeek) {
@@ -201,7 +196,7 @@ fun SmokedGlassProgressBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onSeek != null) Modifier.height(20.dp) else Modifier.height(height))
+            .then(if (onSeek != null) Modifier.height(maxOf(height, 26.dp)) else Modifier.height(height))
             .then(gestureModifier),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -210,14 +205,14 @@ fun SmokedGlassProgressBar(
                 .fillMaxWidth()
                 .height(height)
                 .clip(RoundedCornerShape(height))
-                .background(glass.recessedRail)
+                .background(trackColor)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(clamped)
                     .height(height)
                     .clip(RoundedCornerShape(height))
-                    .background(glass.activeTrackFill)
+                    .background(activeColor)
             )
         }
     }

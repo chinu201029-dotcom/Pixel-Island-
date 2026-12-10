@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.getValue
@@ -30,7 +31,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.IslandStateRepository
 import com.example.lockscreen.LockScreenCompanionActivity
-import com.example.model.DockCorner
+import com.example.model.CutoutCalibration
 import com.example.ui.island.DynamicIslandSurface
 import com.example.ui.island.IslandCallbacks
 import com.example.ui.theme.ObsidianIslandTheme
@@ -44,9 +45,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Foreground Service hosting the real system-wide Jetpack Compose Dynamic Island
- * via WindowManager, with live docking geometry updates and keyguard-aware handoff
- * to LockScreenCompanionActivity on screen wake.
+ * Foreground Service hosting the real system-wide iPhone-style Dynamic Island
+ * via WindowManager, aligned directly over the phone's top camera cutout using
+ * live user CutoutCalibration offsets and keyguard-aware lock-screen handoff.
  */
 class OverlayForegroundService : Service() {
 
@@ -81,10 +82,10 @@ class OverlayForegroundService : Service() {
         keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
 
         createNotificationChannel()
-        startAsForeground(IslandStateRepository.state.value.dockCorner)
+        startAsForeground()
         registerKeyguardReceiver()
 
-        if (!canDrawOverlays()) {
+        if (!Settings.canDrawOverlays(this)) {
             IslandStateRepository.updateSystemFlags(
                 overlayPermissionGranted = false,
                 overlayServiceRunning = false
@@ -94,7 +95,7 @@ class OverlayForegroundService : Service() {
         }
 
         attachOverlayView()
-        observeGeometryChanges()
+        observeCalibrationChanges()
         IslandStateRepository.updateSystemFlags(
             overlayPermissionGranted = true,
             overlayServiceRunning = true,
@@ -127,8 +128,8 @@ class OverlayForegroundService : Service() {
         }
         lifecycleOwner = owner
 
-        val initialState = IslandStateRepository.state.value
-        val params = buildLayoutParams(initialState.dockCorner, initialState.edgeInsetDp)
+        val initialCalibration = IslandStateRepository.state.value.calibration
+        val params = buildLayoutParams(initialCalibration)
         layoutParams = params
 
         val composeView = ComposeView(this).apply {
@@ -140,26 +141,13 @@ class OverlayForegroundService : Service() {
             setContent {
                 ObsidianIslandTheme {
                     val uiState by IslandStateRepository.state.collectAsStateWithLifecycle()
-                    val callbacks = IslandCallbacks(
-                        onToggleExpand = IslandStateRepository::toggleExpanded,
-                        onCollapse = { IslandStateRepository.setExpanded(false) },
-                        onQuickMedia = { IslandStateRepository.activateShowcaseMedia(expand = true, autoPlay = true) },
-                        onMediaPrevious = { IslandStateRepository.skipMedia(-1) },
-                        onMediaPlayPause = IslandStateRepository::toggleMediaPlayback,
-                        onMediaNext = { IslandStateRepository.skipMedia(1) },
-                        onMediaSeek = IslandStateRepository::seekMedia,
-                        onNotificationOpen = { IslandStateRepository.openActiveNotification() },
-                        onNotificationDismiss = IslandStateRepository::dismissActiveNotification,
-                        onCallAnswer = IslandStateRepository::answerCall,
-                        onCallDeclineOrEnd = IslandStateRepository::declineOrEndCall,
-                        onCallToggleMute = IslandStateRepository::toggleCallMute
-                    )
+                    val callbacks = buildRepositoryCallbacks()
 
                     DynamicIslandSurface(
-                        mode = uiState.mode,
+                        primaryActivity = uiState.primaryActivity,
+                        secondaryActivity = uiState.secondaryActivity,
                         isExpanded = uiState.isExpanded,
-                        dockCorner = uiState.dockCorner,
-                        edgeInsetDp = uiState.edgeInsetDp,
+                        calibration = uiState.calibration,
                         callbacks = callbacks
                     )
                 }
@@ -193,22 +181,21 @@ class OverlayForegroundService : Service() {
         lifecycleOwner = null
     }
 
-    private fun observeGeometryChanges() {
+    private fun observeCalibrationChanges() {
         serviceScope.launch {
             IslandStateRepository.state
-                .map { it.dockCorner to it.edgeInsetDp }
+                .map { it.calibration }
                 .distinctUntilChanged()
-                .collect { (corner, insetDp) ->
+                .collect { calibration ->
                     val view = overlayView ?: return@collect
                     val params = layoutParams ?: return@collect
-                    applyGeometryToParams(params, corner, insetDp)
+                    applyCalibrationToParams(params, calibration)
                     runCatching { windowManager.updateViewLayout(view, params) }
-                    updateForegroundNotification(corner)
                 }
         }
     }
 
-    private fun buildLayoutParams(corner: DockCorner, insetDp: Float): WindowManager.LayoutParams {
+    private fun buildLayoutParams(calibration: CutoutCalibration): WindowManager.LayoutParams {
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -227,23 +214,21 @@ class OverlayForegroundService : Service() {
             flags,
             PixelFormat.TRANSLUCENT
         ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
-            applyGeometryToParams(this, corner, insetDp)
+            applyCalibrationToParams(this, calibration)
         }
     }
 
-    private fun applyGeometryToParams(
+    private fun applyCalibrationToParams(
         params: WindowManager.LayoutParams,
-        corner: DockCorner,
-        insetDp: Float
+        calibration: CutoutCalibration
     ) {
-        val insetPx = dpToPx(insetDp)
-        params.gravity = corner.windowGravity
-        params.x = if (corner == DockCorner.TOP_CENTER) 0 else insetPx
-        params.y = insetPx
+        params.x = dpToPx(calibration.offsetXDp)
+        params.y = dpToPx(calibration.offsetYDp)
     }
 
     private fun dpToPx(dp: Float): Int =
@@ -256,11 +241,8 @@ class OverlayForegroundService : Service() {
     private fun handleScreenWake() {
         val isLocked = keyguardManager.isKeyguardLocked
         IslandStateRepository.updateSystemFlags(deviceLocked = isLocked)
-        IslandStateRepository.refreshIdleClockSnapshot()
 
         if (isLocked) {
-            // Android 12+ suppresses TYPE_APPLICATION_OVERLAY over secure keyguards.
-            // Hide the overlay cleanly and hand off to LockScreenCompanionActivity when enabled.
             overlayView?.visibility = View.GONE
             if (IslandStateRepository.state.value.isLockCompanionEnabled) {
                 val lockIntent = Intent(this, LockScreenCompanionActivity::class.java).apply {
@@ -303,9 +285,6 @@ class OverlayForegroundService : Service() {
         isReceiverRegistered = false
     }
 
-    private fun canDrawOverlays(): Boolean =
-        Settings.canDrawOverlays(this)
-
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -321,7 +300,7 @@ class OverlayForegroundService : Service() {
         }
     }
 
-    private fun buildNotification(corner: DockCorner): Notification {
+    private fun buildNotification(): Notification {
         val openStudioIntent = PendingIntent.getActivity(
             this,
             0,
@@ -341,7 +320,7 @@ class OverlayForegroundService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(getString(R.string.fgs_notif_title))
-            .setContentText(getString(R.string.fgs_notif_body, corner.displayName))
+            .setContentText(getString(R.string.fgs_notif_body))
             .setContentIntent(openStudioIntent)
             .setOngoing(true)
             .setSilent(true)
@@ -349,8 +328,8 @@ class OverlayForegroundService : Service() {
             .build()
     }
 
-    private fun startAsForeground(corner: DockCorner) {
-        val notification = buildNotification(corner)
+    private fun startAsForeground() {
+        val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
@@ -362,13 +341,29 @@ class OverlayForegroundService : Service() {
         }
     }
 
-    private fun updateForegroundNotification(corner: DockCorner) {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, buildNotification(corner))
-    }
+    private fun buildRepositoryCallbacks(): IslandCallbacks = IslandCallbacks(
+        onToggleExpand = IslandStateRepository::toggleExpanded,
+        onCollapse = { IslandStateRepository.setExpanded(false) },
+        onSwapMinimalBubble = IslandStateRepository::swapMinimalBubbleToPrimary,
+        onMediaPrevious = { IslandStateRepository.skipMedia(-1) },
+        onMediaPlayPause = IslandStateRepository::toggleMediaPlayback,
+        onMediaNext = { IslandStateRepository.skipMedia(1) },
+        onMediaSeek = IslandStateRepository::seekMedia,
+        onNotificationOpen = IslandStateRepository::openActiveNotification,
+        onNotificationDismiss = IslandStateRepository::dismissActiveNotification,
+        onCallAnswer = IslandStateRepository::answerCall,
+        onCallDeclineOrEnd = IslandStateRepository::declineOrEndCall,
+        onCallToggleMute = IslandStateRepository::toggleCallMute,
+        onCallToggleSpeaker = IslandStateRepository::toggleCallSpeaker,
+        onTorchToggle = IslandStateRepository::toggleTorchPower,
+        onTorchBrightnessChanged = IslandStateRepository::setTorchBrightness,
+        onTimerToggle = IslandStateRepository::toggleTimerRunning,
+        onTimerAddMinute = IslandStateRepository::addOneMinuteToTimer,
+        onTimerCancel = IslandStateRepository::cancelTimer
+    )
 
     companion object {
-        private const val CHANNEL_ID = "obsidian_island_overlay_channel"
+        private const val CHANNEL_ID = "dynamic_island_overlay_channel"
         private const val NOTIFICATION_ID = 4091
         const val ACTION_STOP = "com.example.overlay.ACTION_STOP"
 

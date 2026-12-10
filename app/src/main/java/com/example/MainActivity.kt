@@ -46,7 +46,6 @@ class MainActivity : ComponentActivity() {
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission()
                 ) {
-                    // Proceed to toggle overlay regardless; foreground notification posts when granted
                     studioViewModel.toggleSystemOverlay(context)
                 }
 
@@ -65,7 +64,7 @@ class MainActivity : ComponentActivity() {
                     IslandCallbacks(
                         onToggleExpand = studioViewModel::toggleExpanded,
                         onCollapse = { studioViewModel.setExpanded(false) },
-                        onQuickMedia = studioViewModel::activateMedia,
+                        onSwapMinimalBubble = studioViewModel::swapMinimalBubble,
                         onMediaPrevious = studioViewModel::onMediaPrevious,
                         onMediaPlayPause = studioViewModel::onMediaPlayPause,
                         onMediaNext = studioViewModel::onMediaNext,
@@ -74,20 +73,35 @@ class MainActivity : ComponentActivity() {
                         onNotificationDismiss = studioViewModel::onNotificationDismiss,
                         onCallAnswer = studioViewModel::onCallAnswer,
                         onCallDeclineOrEnd = studioViewModel::onCallDeclineOrEnd,
-                        onCallToggleMute = studioViewModel::onCallToggleMute
+                        onCallToggleMute = studioViewModel::onCallToggleMute,
+                        onCallToggleSpeaker = studioViewModel::onCallToggleSpeaker,
+                        onTorchToggle = studioViewModel::onTorchToggle,
+                        onTorchBrightnessChanged = studioViewModel::onTorchBrightnessChanged,
+                        onTimerToggle = studioViewModel::onTimerToggle,
+                        onTimerAddMinute = studioViewModel::onTimerAddMinute,
+                        onTimerCancel = studioViewModel::onTimerCancel
                     )
                 }
 
                 ObsidianStudioScreen(
                     uiState = uiState,
                     callbacks = callbacks,
-                    onIdle = studioViewModel::activateIdle,
+                    onTorch = studioViewModel::activateTorch,
                     onMedia = studioViewModel::activateMedia,
-                    onStandardAlert = studioViewModel::triggerStandardAlert,
-                    onProgressAlert = studioViewModel::triggerProgressAlert,
                     onIncomingCall = studioViewModel::triggerIncomingCall,
-                    onSelectDockCorner = studioViewModel::selectDockCorner,
-                    onEdgeInsetChanged = studioViewModel::setEdgeInset,
+                    onActiveCall = studioViewModel::triggerActiveCall,
+                    onAlert = studioViewModel::triggerAlert,
+                    onTimer = studioViewModel::triggerTimer,
+                    onCharging = studioViewModel::triggerCharging,
+                    onEarbuds = studioViewModel::triggerEarbuds,
+                    onIdle = studioViewModel::activateIdle,
+                    onDualTaskPreset = studioViewModel::activateDualTask,
+                    onClearSplit = studioViewModel::clearSecondaryActivity,
+                    onOffsetYChange = studioViewModel::setOffsetY,
+                    onOffsetXChange = studioViewModel::setOffsetX,
+                    onWidthChange = studioViewModel::setCompactWidth,
+                    onHeightChange = studioViewModel::setCompactHeight,
+                    onResetCalibration = studioViewModel::resetCalibration,
                     onToggleSystemOverlay = {
                         if (!uiState.isOverlayServiceRunning &&
                             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

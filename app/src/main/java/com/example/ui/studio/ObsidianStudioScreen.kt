@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -32,28 +30,36 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.lockscreen.LockScreenCompanionScreen
-import com.example.model.DockCorner
 import com.example.model.IslandUiState
 import com.example.ui.island.IslandCallbacks
-import com.example.ui.theme.LocalObsidianGlass
+import com.example.ui.theme.LocalIslandColors
 
 @Composable
 fun ObsidianStudioScreen(
     uiState: IslandUiState,
     callbacks: IslandCallbacks,
-    onIdle: () -> Unit,
+    onTorch: () -> Unit,
     onMedia: () -> Unit,
-    onStandardAlert: () -> Unit,
-    onProgressAlert: () -> Unit,
     onIncomingCall: () -> Unit,
-    onSelectDockCorner: (DockCorner) -> Unit,
-    onEdgeInsetChanged: (Float) -> Unit,
+    onActiveCall: () -> Unit,
+    onAlert: () -> Unit,
+    onTimer: () -> Unit,
+    onCharging: () -> Unit,
+    onEarbuds: () -> Unit,
+    onIdle: () -> Unit,
+    onDualTaskPreset: (String, String) -> Unit,
+    onClearSplit: () -> Unit,
+    onOffsetYChange: (Float) -> Unit,
+    onOffsetXChange: (Float) -> Unit,
+    onWidthChange: (Float) -> Unit,
+    onHeightChange: (Float) -> Unit,
+    onResetCalibration: () -> Unit,
     onToggleSystemOverlay: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onToggleLiveBridge: (Boolean) -> Unit,
@@ -63,23 +69,15 @@ fun ObsidianStudioScreen(
     onCloseLockSimulator: () -> Unit,
     onLaunchRealLockCompanion: () -> Unit
 ) {
-    val glass = LocalObsidianGlass.current
+    val colors = LocalIslandColors.current
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        glass.canvasVoid,
-                        MaterialTheme.colorScheme.background,
-                        glass.canvasVoid
-                    )
-                )
-            )
+            .background(colors.studioVoid)
     ) {
         Scaffold(
-            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing
         ) { innerPadding ->
             Box(
@@ -96,7 +94,7 @@ fun ObsidianStudioScreen(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = 12.dp,
+                        top = 10.dp,
                         bottom = 32.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -106,30 +104,43 @@ fun ObsidianStudioScreen(
                     }
 
                     item(key = "preview_stage") {
-                        StudioPreviewStage(
+                        DynamicIslandPreviewStage(
                             uiState = uiState,
                             callbacks = callbacks
                         )
                     }
 
-                    item(key = "mode_matrix") {
-                        ModeTriggerPanel(
+                    item(key = "activity_launcher") {
+                        ActivityLauncherPanel(
                             uiState = uiState,
-                            onIdle = onIdle,
+                            onTorch = onTorch,
                             onMedia = onMedia,
-                            onStandardAlert = onStandardAlert,
-                            onProgressAlert = onProgressAlert,
                             onIncomingCall = onIncomingCall,
-                            onToggleExpand = callbacks.onToggleExpand
+                            onActiveCall = onActiveCall,
+                            onAlert = onAlert,
+                            onTimer = onTimer,
+                            onCharging = onCharging,
+                            onEarbuds = onEarbuds,
+                            onIdle = onIdle
                         )
                     }
 
-                    item(key = "geometry") {
-                        GeometryControlPanel(
-                            dockCorner = uiState.dockCorner,
-                            edgeInsetDp = uiState.edgeInsetDp,
-                            onSelectCorner = onSelectDockCorner,
-                            onEdgeInsetChanged = onEdgeInsetChanged
+                    item(key = "minimal_split") {
+                        MinimalSplitPanel(
+                            hasSecondary = uiState.secondaryActivity != null,
+                            onDualTaskPreset = onDualTaskPreset,
+                            onClearSplit = onClearSplit
+                        )
+                    }
+
+                    item(key = "cutout_calibration") {
+                        CutoutCalibrationPanel(
+                            calibration = uiState.calibration,
+                            onOffsetYChange = onOffsetYChange,
+                            onOffsetXChange = onOffsetXChange,
+                            onWidthChange = onWidthChange,
+                            onHeightChange = onHeightChange,
+                            onReset = onResetCalibration
                         )
                     }
 
@@ -149,7 +160,7 @@ fun ObsidianStudioScreen(
             }
         }
 
-        // Monochrome transient status banner
+        // Transient feedback pill
         AnimatedVisibility(
             visible = uiState.statusBanner != null,
             enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
@@ -163,20 +174,20 @@ fun ObsidianStudioScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(100.dp))
-                        .background(glass.pureWhite)
+                        .background(colors.pureWhite)
                         .padding(horizontal = 18.dp, vertical = 10.dp)
                         .testTag("studio_status_banner")
                 ) {
                     Text(
                         text = msg,
                         style = MaterialTheme.typography.labelLarge,
-                        color = glass.invertedInk
+                        color = colors.darkInk
                     )
                 }
             }
         }
 
-        // Full-bleed monochrome Lock-Screen Wake Simulator overlay
+        // Lock-Screen Wake Simulator
         AnimatedVisibility(
             visible = uiState.isLockSimulatorActive,
             enter = fadeIn(),
@@ -187,12 +198,12 @@ fun ObsidianStudioScreen(
                 isSimulator = true,
                 callbacks = callbacks,
                 onDismissCompanion = onCloseLockSimulator,
-                onTriggerMode = { key ->
+                onTriggerQuickActivity = { key ->
                     when (key) {
-                        "idle" -> onIdle()
+                        "torch" -> onTorch()
                         "media" -> onMedia()
-                        "alert" -> onStandardAlert()
                         "call" -> onIncomingCall()
+                        "timer" -> onTimer()
                     }
                 }
             )
@@ -202,7 +213,7 @@ fun ObsidianStudioScreen(
 
 @Composable
 private fun StudioHeader(isOverlayLive: Boolean) {
-    val glass = LocalObsidianGlass.current
+    val colors = LocalIslandColors.current
 
     Row(
         modifier = Modifier
@@ -215,34 +226,34 @@ private fun StudioHeader(isOverlayLive: Boolean) {
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineSmall,
-                color = glass.pureWhite
+                color = colors.pureWhite
             )
             Text(
                 text = stringResource(R.string.studio_tagline),
                 style = MaterialTheme.typography.labelSmall,
-                color = glass.mutedGraphite
+                color = colors.mutedGray
             )
         }
 
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(100.dp))
-                .background(glass.recessedRail.copy(alpha = 0.8f))
-                .border(0.75.dp, glass.specularBorderTop, RoundedCornerShape(100.dp))
+                .background(colors.studioCard)
+                .border(0.75.dp, colors.studioOutline, RoundedCornerShape(100.dp))
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
+                    .size(7.dp)
                     .clip(CircleShape)
-                    .background(if (isOverlayLive) glass.pureWhite else glass.mutedGraphite)
+                    .background(if (isOverlayLive) colors.accentGreen else colors.mutedGray)
             )
             Text(
-                text = if (isOverlayLive) "WM LIVE" else "STUDIO",
+                text = if (isOverlayLive) "ISLAND LIVE" else "STUDIO",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isOverlayLive) glass.pureWhite else glass.brushedSilver
+                color = if (isOverlayLive) colors.accentGreen else colors.neutralSilver
             )
         }
     }

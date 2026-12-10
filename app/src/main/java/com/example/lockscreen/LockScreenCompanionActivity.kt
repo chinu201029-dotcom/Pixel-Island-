@@ -15,11 +15,6 @@ import com.example.data.IslandStateRepository
 import com.example.ui.island.IslandCallbacks
 import com.example.ui.theme.ObsidianIslandTheme
 
-/**
- * Keyguard-aware Lock-Screen Companion Activity.
- * Displays above secure lock screens on screen wake where TYPE_APPLICATION_OVERLAY
- * is restricted by Android 12+ platform security rules.
- */
 class LockScreenCompanionActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,7 +33,7 @@ class LockScreenCompanionActivity : ComponentActivity() {
                 val callbacks = IslandCallbacks(
                     onToggleExpand = IslandStateRepository::toggleExpanded,
                     onCollapse = { IslandStateRepository.setExpanded(false) },
-                    onQuickMedia = { IslandStateRepository.activateShowcaseMedia(expand = true, autoPlay = true) },
+                    onSwapMinimalBubble = IslandStateRepository::swapMinimalBubbleToPrimary,
                     onMediaPrevious = { IslandStateRepository.skipMedia(-1) },
                     onMediaPlayPause = IslandStateRepository::toggleMediaPlayback,
                     onMediaNext = { IslandStateRepository.skipMedia(1) },
@@ -50,7 +45,13 @@ class LockScreenCompanionActivity : ComponentActivity() {
                     onNotificationDismiss = IslandStateRepository::dismissActiveNotification,
                     onCallAnswer = IslandStateRepository::answerCall,
                     onCallDeclineOrEnd = IslandStateRepository::declineOrEndCall,
-                    onCallToggleMute = IslandStateRepository::toggleCallMute
+                    onCallToggleMute = IslandStateRepository::toggleCallMute,
+                    onCallToggleSpeaker = IslandStateRepository::toggleCallSpeaker,
+                    onTorchToggle = IslandStateRepository::toggleTorchPower,
+                    onTorchBrightnessChanged = IslandStateRepository::setTorchBrightness,
+                    onTimerToggle = IslandStateRepository::toggleTimerRunning,
+                    onTimerAddMinute = IslandStateRepository::addOneMinuteToTimer,
+                    onTimerCancel = IslandStateRepository::cancelTimer
                 )
 
                 LockScreenCompanionScreen(
@@ -58,12 +59,12 @@ class LockScreenCompanionActivity : ComponentActivity() {
                     isSimulator = false,
                     callbacks = callbacks,
                     onDismissCompanion = { requestUnlockAndFinish() },
-                    onTriggerMode = { key ->
+                    onTriggerQuickActivity = { key ->
                         when (key) {
-                            "idle" -> IslandStateRepository.activateIdle(collapse = false)
-                            "media" -> IslandStateRepository.activateShowcaseMedia(expand = true, autoPlay = true)
-                            "alert" -> IslandStateRepository.triggerStandardAlert(expand = true)
+                            "torch" -> IslandStateRepository.activateTorch(expand = true, turnOn = true)
+                            "media" -> IslandStateRepository.activateMedia(expand = true, autoPlay = true)
                             "call" -> IslandStateRepository.triggerIncomingCall(expand = true)
+                            "timer" -> IslandStateRepository.triggerTimer(expand = true)
                         }
                     }
                 )
@@ -90,9 +91,6 @@ class LockScreenCompanionActivity : ComponentActivity() {
             keyguardManager.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() {
                     finish()
-                }
-                override fun onDismissCancelled() {
-                    // Stay on companion if user cancels unlock
                 }
             })
         } else {
