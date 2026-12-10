@@ -33,10 +33,13 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +62,7 @@ import com.example.R
 import com.example.data.IslandStateRepository
 import com.example.model.CallPhase
 import com.example.model.IslandActivity
+import com.example.model.RingerState
 import com.example.ui.theme.LocalIslandColors
 import kotlin.math.roundToInt
 
@@ -78,6 +82,7 @@ fun ExpandedActivityContent(
         is IslandActivity.Timer -> ExpandedTimerView(activity, callbacks)
         is IslandActivity.Charging -> ExpandedChargingView(activity, callbacks)
         is IslandActivity.Earbuds -> ExpandedEarbudsView(activity, callbacks)
+        is IslandActivity.RingerMode -> ExpandedRingerView(activity)
     }
 }
 
@@ -99,7 +104,9 @@ private fun ExpandedMediaView(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = callbacks.onMediaOpenApp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -143,6 +150,12 @@ private fun ExpandedMediaView(
                     color = colors.mutedGray,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = media.sourceAppLabel.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (media.isLiveSource) colors.accentGreen else colors.accentTeal,
+                    maxLines = 1
                 )
             }
 
@@ -938,6 +951,50 @@ private fun EarbudBatteryStat(label: String, percent: Int) {
             style = MaterialTheme.typography.labelSmall,
             color = colors.mutedGray
         )
+    }
+}
+
+@Composable
+private fun ExpandedRingerView(ringer: IslandActivity.RingerMode) {
+    val colors = LocalIslandColors.current
+    val (icon, accent, desc) = when (ringer.ringerState) {
+        RingerState.SILENT -> Triple(Icons.Filled.NotificationsOff, colors.accentRed, "Silent Mode On")
+        RingerState.VIBRATE -> Triple(Icons.Filled.Vibration, colors.accentAmber, "Vibrate Mode On")
+        RingerState.RING -> Triple(Icons.Filled.NotificationsActive, colors.pureWhite, "Ring Mode On")
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.2f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = ringer.ringerState.label,
+                tint = accent,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Column {
+            Text(
+                text = ringer.ringerState.label,
+                style = MaterialTheme.typography.titleMedium,
+                color = accent
+            )
+            Text(
+                text = desc,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.mutedGray
+            )
+        }
     }
 }
 

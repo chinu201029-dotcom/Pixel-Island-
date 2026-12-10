@@ -11,24 +11,32 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.example.model.RingerState
 
 /**
- * Zero-permission hardware telemetry observer for real battery charging status
- * and connected Bluetooth wireless earbuds / headphones via AudioManager.
+ * Zero-permission hardware telemetry observer for:
+ * - Real battery charging status & percentage
+ * - Real connected Bluetooth wireless earbuds / headphones
+ * - Real ringer mode changes (Silent / Vibrate / Ring — like iPhone's mute switch pill)
  */
 class DeviceTelemetryMonitor(
-    private val context: Context,
+    context: Context,
     private val onBatteryChanged: (percent: Int, isCharging: Boolean, justPluggedIn: Boolean) -> Unit,
-    private val onBluetoothAudioChanged: (deviceName: String?, isConnected: Boolean) -> Unit
+    private val onBluetoothAudioChanged: (deviceName: String?, isConnected: Boolean) -> Unit,
+    private val onRingerModeChanged: (RingerState) -> Unit
 ) {
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private var lastChargingState: Boolean? = null
+    private var lastRingerMode: Int? = null
     private var isStarted = false
 
-    private val batteryReceiver = object : BroadcastReceiver() {
+    private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            if (intent != null) handleBatteryIntent(intent)
+            when (intent?.action) {
+                Intent.ACTION_BATTERY_CHANGED -> handleBatteryIntent(intent)
+                AudioManager.RINGER_MODE_CHANGED_ACTION -> handleRingerIntent(intent)
+            }
         }
     }
 
@@ -52,16 +60,21 @@ class DeviceTelemetryMonitor(
         if (isStarted) return
         isStarted = true
 
-        // Read sticky battery intent immediately
-        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        val sticky = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            appContext.registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            appContext.registerReceiver(batteryReceiver, filter)
-        }
-        sticky?.let { handleBatteryIntent(it) }
+        lastRingerMode = audioManager?.ringerMode
 
-        // Check currently connected wireless headset and register audio callback
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+        }
+        val sticky = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            appContext.registerReceiver(systemReceiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            appContext.registerReceiver(systemReceiver, filter)
+        }
+        sticky?.let {
+            if (it.action == Intent.ACTION_BATTERY_CHANGED) handleBatteryIntent(it)
+        }
+
         val connectedName = findConnectedWirelessHeadset()
         if (connectedName != null) {
             onBluetoothAudioChanged(connectedName, true)
@@ -82,6 +95,18 @@ class DeviceTelemetryMonitor(
         val justPluggedIn = lastChargingState == false && charging
         lastChargingState = charging
         onBatteryChanged(percent, charging, justPluggedIn)
+    }
+
+    private fun handleRingerIntent(intent: Intent) {
+        val mode = intent.getIntExtra(AudioManager.EXTRA_RINGER_MODE, AudioManager.RINGER_MODE_NORMAL)
+        if (lastRingerMode == mode) return
+        lastRingerMode = mode
+        val mapped = when (mode) {
+            AudioManager.RINGER_MODE_SILENT -> RingerState.SILENT
+            AudioManager.RINGER_MODE_VIBRATE -> RingerState.VIBRATE
+            else -> RingerState.RING
+        }
+        onRingerModeChanged(mapped)
     }
 
     private fun findConnectedWirelessHeadset(): String? {

@@ -2,7 +2,9 @@ package com.example.data
 
 import android.app.PendingIntent
 import android.content.Context
-import android.graphics.Bitmap
+import com.example.bridge.IslandNotificationListenerService
+import com.example.bridge.LiveMediaBridge
+import com.example.bridge.LiveMediaSnapshot
 import com.example.hardware.DeviceTelemetryMonitor
 import com.example.hardware.HardwareTorchController
 import com.example.model.CallPhase
@@ -10,6 +12,7 @@ import com.example.model.CutoutCalibration
 import com.example.model.IslandActivity
 import com.example.model.IslandMediaCatalog
 import com.example.model.IslandUiState
+import com.example.model.RingerState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,11 +29,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Central state engine driving the iPhone-style Dynamic Island across MainActivity Studio,
- * OverlayForegroundService (WindowManager), LockScreenCompanionActivity, and live hardware bridges.
- *
- * Supports all 3 official presentations: Idle, Compact, Minimal (split bubble for 2 active tasks),
- * and Expanded—with zero background coroutines running when idle.
+ * Central state engine driving the Dynamic Island across Studio, WindowManager Overlay,
+ * Lock-Screen Companion, real MediaSessionManager (Spotify / YouTube Music),
+ * real hardware Torch brightness, real Calls, real Notifications, and Ringer/Battery/Earbuds events.
  */
 object IslandStateRepository {
 
@@ -41,6 +42,7 @@ object IslandStateRepository {
     private var telemetryMonitor: DeviceTelemetryMonitor? = null
     private var isInitialized = false
 
+    private var lastLiveMediaSnapshot: LiveMediaSnapshot? = null
     private var tickerJob: Job? = null
     private var bannerClearJob: Job? = null
     private var transientAutoDismissJob: Job? = null
@@ -70,8 +72,7 @@ object IslandStateRepository {
             handleExternalTorchCallback(isOn, level)
         }
         torchController = torch
-        val initialTorch = torch.initialSnapshot()
-        _state.update { it.copy(torchSnapshot = initialTorch) }
+        _state.update { it.copy(torchSnapshot = torch.initialSnapshot()) }
 
         val telemetry = DeviceTelemetryMonitor(
             context = appCtx,
@@ -83,7 +84,7 @@ object IslandStateRepository {
                     )
                 }
                 if (justPluggedIn) {
-                    triggerChargingRing(autoCollapseAfterMs = 4500L)
+                    triggerChargingRing(autoCollapseAfterMs = 4200L)
                 }
             },
             onBluetoothAudioChanged = { deviceName, connected ->
@@ -91,6 +92,9 @@ object IslandStateRepository {
                 if (connected && deviceName != null) {
                     triggerEarbudsPill(deviceName = deviceName, expand = false)
                 }
+            },
+            onRingerModeChanged = { ringer ->
+                triggerRingerPill(ringer)
             }
         )
         telemetryMonitor = telemetry
@@ -102,8 +106,14 @@ object IslandStateRepository {
     fun toggleExpanded() {
         val current = _state.value
         if (current.primaryActivity == null) {
-            // Tapping the resting cutout pill gently reveals quick Media or Torch
-            activateTorch(expand = true, turnOn = true)
+            // If Spotify/YouTube Music has a live session, open it; otherwise toggle Torch!
+            val liveSnap = lastLiveMediaSnapshot
+            if (liveSnap != null) {
+                pushActivity(liveSnap.toIslandMedia(), expand = true)
+                ensureTickerIfNeeded()
+            } else {
+                activateTorch(expand = true, turnOn = true)
+            }
             return
         }
         _state.update { it.copy(isExpanded = !it.isExpanded) }
@@ -151,6 +161,7 @@ object IslandStateRepository {
     fun setLiveBridgeEnabled(enabled: Boolean) {
         _state.update { it.copy(isLiveBridgeEnabled = enabled) }
         scope.launch { prefsStore?.saveLiveBridgeEnabled(enabled) }
+        if (enabled) LiveMediaBridge.refreshActiveSessions()
     }
 
     fun updateSystemFlags(
@@ -166,6 +177,9 @@ object IslandStateRepository {
                 isOverlayServiceRunning = overlayServiceRunning ?: current.isOverlayServiceRunning,
                 isDeviceLocked = deviceLocked ?: current.isDeviceLocked
             )
+        }
+        if (notificationAccessGranted == true) {
+            LiveMediaBridge.refreshActiveSessions()
         }
     }
 
@@ -209,9 +223,7 @@ object IslandStateRepository {
         val nextOn = !currentTorch.isOn
         val updated = setTorchHardware(nextOn, currentTorch.brightnessFraction)
         syncTorchAcrossSlots(updated)
-        if (!nextOn) {
-            showTransientBanner("Torch turned off")
-        }
+        if (!nextOn) showTransientBanner("Torch turned off")
     }
 
     fun setTorchBrightness(fraction: Float) {
@@ -257,10 +269,47 @@ object IslandStateRepository {
         }
     }
 
-    // --- Media ---
+    // --- Real Spotify / YouTube Music + Showcase Media ---
+
+    fun onLiveMediaSnapshot(snapshot: LiveMediaSnapshot?) {
+        lastLiveMediaSnapshot = snapshot
+        _state.update { it.copy(liveMediaAppName = snapshot?.appLabel) }
+
+        if (!_state.value.isLiveBridgeEnabled) return
+        if (snapshot == null) {
+            // If currently displaying a live media session that ended, dismiss it cleanly
+            val primary = _state.value.primaryActivity
+            if (primary is IslandActivity.Media && primary.isLiveSource) {
+                dismissActivityOfType<IslandActivity.Media>()
+            }
+            return
+        }
+
+        val liveMedia = snapshot.toIslandMedia()
+        val currentState = _state.value
+        when {
+            currentState.primaryActivity is IslandActivity.Media -> {
+                _state.update { it.copy(primaryActivity = liveMedia) }
+            }
+            currentState.secondaryActivity is IslandActivity.Media -> {
+                _state.update { it.copy(secondaryActivity = liveMedia) }
+            }
+            snapshot.isPlaying -> {
+                // Spotify / YouTube Music started playing -> bring it cleanly to the Dynamic Island!
+                pushActivity(liveMedia, expand = false)
+            }
+        }
+        ensureTickerIfNeeded()
+    }
 
     fun activateMedia(expand: Boolean = false, autoPlay: Boolean = true) {
         transientAutoDismissJob?.cancel()
+        val live = lastLiveMediaSnapshot
+        if (live != null && _state.value.isLiveBridgeEnabled) {
+            pushActivity(live.toIslandMedia(), expand = expand)
+            ensureTickerIfNeeded()
+            return
+        }
         val track = IslandMediaCatalog.tracks[0]
         val media = IslandActivity.Media(
             trackTitle = track.title,
@@ -270,22 +319,40 @@ object IslandStateRepository {
             progress = 0.77f,
             durationSec = track.durationSec,
             trackIndex = 0,
-            isLiveSource = false
+            isLiveSource = false,
+            sourceAppLabel = "Demo Player"
         )
         pushActivity(media, expand = expand)
         ensureTickerIfNeeded()
     }
 
     fun toggleMediaPlayback() {
+        val activeMedia = findMediaActivity() ?: return
+        if (activeMedia.isLiveSource && LiveMediaBridge.togglePlayPause()) {
+            // Optimistically toggle UI for instant zero-lag feel; callback will sync exact state
+            mutateMedia { it.copy(isPlaying = !it.isPlaying) }
+            ensureTickerIfNeeded()
+            return
+        }
         mutateMedia { it.copy(isPlaying = !it.isPlaying) }
         ensureTickerIfNeeded()
     }
 
     fun seekMedia(progress: Float) {
-        mutateMedia { it.copy(progress = progress.coerceIn(0f, 1f)) }
+        val clamped = progress.coerceIn(0f, 1f)
+        val activeMedia = findMediaActivity() ?: return
+        if (activeMedia.isLiveSource) {
+            LiveMediaBridge.seekToFraction(clamped)
+        }
+        mutateMedia { it.copy(progress = clamped) }
     }
 
     fun skipMedia(delta: Int) {
+        val activeMedia = findMediaActivity() ?: return
+        if (activeMedia.isLiveSource) {
+            val handled = if (delta >= 0) LiveMediaBridge.skipToNext() else LiveMediaBridge.skipToPrevious()
+            if (handled) return
+        }
         mutateMedia { media ->
             val tracks = IslandMediaCatalog.tracks
             val nextIndex = ((media.trackIndex + delta) % tracks.size + tracks.size) % tracks.size
@@ -298,11 +365,25 @@ object IslandStateRepository {
                 progress = 0f,
                 durationSec = nextTrack.durationSec,
                 trackIndex = nextIndex,
-                isLiveSource = false
+                isLiveSource = false,
+                sourceAppLabel = "Demo Player"
             )
         }
         ensureTickerIfNeeded()
     }
+
+    fun openActiveMediaApp() {
+        val activeMedia = findMediaActivity() ?: return
+        if (activeMedia.isLiveSource && LiveMediaBridge.openActiveMediaApp()) {
+            setExpanded(false)
+        } else {
+            showTransientBanner("Grant Notification Access to control Spotify & YT Music")
+        }
+    }
+
+    private fun findMediaActivity(): IslandActivity.Media? =
+        (_state.value.primaryActivity as? IslandActivity.Media)
+            ?: (_state.value.secondaryActivity as? IslandActivity.Media)
 
     private fun mutateMedia(transform: (IslandActivity.Media) -> IslandActivity.Media) {
         _state.update { state ->
@@ -316,7 +397,48 @@ object IslandStateRepository {
         }
     }
 
-    // --- Calls (Incoming & Active) ---
+    private fun LiveMediaSnapshot.toIslandMedia(): IslandActivity.Media {
+        val durSec = (durationMs / 1000L).toInt().coerceAtLeast(1)
+        val posMs = currentPositionMs()
+        val frac = if (durationMs > 0L) (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+        return IslandActivity.Media(
+            trackTitle = title,
+            artist = artist,
+            albumArtRes = null,
+            albumArtBitmap = albumArt,
+            isPlaying = isPlaying,
+            progress = frac,
+            durationSec = durSec,
+            isLiveSource = true,
+            sourceAppLabel = appLabel
+        )
+    }
+
+    // --- Calls (Real Call Notification Bridge + Showcase) ---
+
+    fun onLiveCallNotification(
+        notificationKey: String,
+        callerName: String,
+        callerSubtitle: String,
+        isRinging: Boolean,
+        answerIntent: PendingIntent?,
+        declineIntent: PendingIntent?,
+        contentIntent: PendingIntent?
+    ) {
+        transientAutoDismissJob?.cancel()
+        val call = IslandActivity.Call(
+            callerName = callerName,
+            callerSubtitle = callerSubtitle,
+            phase = if (isRinging) CallPhase.RINGING else CallPhase.CONNECTED,
+            elapsedSec = 0,
+            notificationKey = notificationKey,
+            answerIntent = answerIntent,
+            declineIntent = declineIntent,
+            contentIntent = contentIntent
+        )
+        pushActivity(call, expand = isRinging)
+        ensureTickerIfNeeded()
+    }
 
     fun triggerIncomingCall(expand: Boolean = true) {
         transientAutoDismissJob?.cancel()
@@ -343,6 +465,8 @@ object IslandStateRepository {
     }
 
     fun answerCall() {
+        val call = findCallActivity() ?: return
+        call.answerIntent?.let { runCatching { it.send() } }
         mutateCall { it.copy(phase = CallPhase.CONNECTED, elapsedSec = 0) }
         ensureTickerIfNeeded()
     }
@@ -356,8 +480,8 @@ object IslandStateRepository {
     }
 
     fun declineOrEndCall() {
-        val activeCall = (_state.value.primaryActivity as? IslandActivity.Call)
-            ?: (_state.value.secondaryActivity as? IslandActivity.Call)
+        val activeCall = findCallActivity()
+        activeCall?.declineIntent?.let { runCatching { it.send() } }
         val msg = if (activeCall?.phase == CallPhase.CONNECTED) {
             "Call ended · ${formatMinutesSeconds(activeCall.elapsedSec)}"
         } else {
@@ -366,6 +490,10 @@ object IslandStateRepository {
         dismissActivityOfType<IslandActivity.Call>()
         showTransientBanner(msg)
     }
+
+    private fun findCallActivity(): IslandActivity.Call? =
+        (_state.value.primaryActivity as? IslandActivity.Call)
+            ?: (_state.value.secondaryActivity as? IslandActivity.Call)
 
     private fun mutateCall(transform: (IslandActivity.Call) -> IslandActivity.Call) {
         _state.update { state ->
@@ -406,6 +534,39 @@ object IslandStateRepository {
         ensureTickerIfNeeded()
     }
 
+    fun onLiveNotificationReceived(
+        id: String,
+        sourceApp: String,
+        title: String,
+        message: String,
+        progress: Float?,
+        contentIntent: PendingIntent?
+    ) {
+        if (!_state.value.isLiveBridgeEnabled) return
+        val notif = IslandActivity.Notification(
+            id = id,
+            sourceApp = sourceApp,
+            title = title,
+            message = message,
+            timestamp = currentTimeString(),
+            progress = progress,
+            progressLabel = progress?.let { "${(it.coerceIn(0f, 1f) * 100).toInt()}%" },
+            contentIntent = contentIntent,
+            isLiveSource = true
+        )
+        pushActivity(notif, expand = true)
+        ensureTickerIfNeeded()
+    }
+
+    fun onLiveNotificationRemoved(key: String) {
+        val currentPrimary = _state.value.primaryActivity
+        if (currentPrimary is IslandActivity.Notification && currentPrimary.id == key) {
+            dismissActivityOfType<IslandActivity.Notification>()
+        } else if (currentPrimary is IslandActivity.Call && currentPrimary.notificationKey == key) {
+            dismissActivityOfType<IslandActivity.Call>()
+        }
+    }
+
     fun openActiveNotification() {
         val notif = (_state.value.primaryActivity as? IslandActivity.Notification)
             ?: (_state.value.secondaryActivity as? IslandActivity.Notification)
@@ -420,6 +581,11 @@ object IslandStateRepository {
     }
 
     fun dismissActiveNotification() {
+        val notif = (_state.value.primaryActivity as? IslandActivity.Notification)
+            ?: (_state.value.secondaryActivity as? IslandActivity.Notification)
+        if (notif != null && notif.isLiveSource) {
+            IslandNotificationListenerService.dismissSystemNotification(notif.id)
+        }
         dismissActivityOfType<IslandActivity.Notification>()
     }
 
@@ -467,42 +633,45 @@ object IslandStateRepository {
         }
     }
 
-    // --- Battery Charging Ring ---
+    // --- Charging, Earbuds & Ringer Mode ---
 
     fun triggerChargingRing(expand: Boolean = false, autoCollapseAfterMs: Long? = null) {
-        val percent = _state.value.liveBatteryPercent
         val charging = IslandActivity.Charging(
-            batteryPercent = percent,
+            batteryPercent = _state.value.liveBatteryPercent,
             isCharging = true
         )
         pushActivity(charging, expand = expand)
-        transientAutoDismissJob?.cancel()
-        if (autoCollapseAfterMs != null) {
-            transientAutoDismissJob = scope.launch {
-                delay(autoCollapseAfterMs)
-                if (_state.value.primaryActivity is IslandActivity.Charging && !_state.value.isExpanded) {
-                    dismissActivityOfType<IslandActivity.Charging>()
-                }
-            }
-        }
+        scheduleTransientDismiss<IslandActivity.Charging>(autoCollapseAfterMs)
     }
 
-    // --- Earbuds / Bluetooth Connection ---
-
-    fun triggerEarbudsPill(
-        deviceName: String? = null,
-        expand: Boolean = false
-    ) {
+    fun triggerEarbudsPill(deviceName: String? = null, expand: Boolean = false) {
         transientAutoDismissJob?.cancel()
         val resolvedName = deviceName ?: _state.value.connectedAudioDeviceName ?: "AirPods Pro"
-        val earbuds = IslandActivity.Earbuds(
-            deviceName = resolvedName,
-            leftPercent = 94,
-            rightPercent = 92,
-            casePercent = 80,
-            isConnected = true
+        pushActivity(
+            IslandActivity.Earbuds(
+                deviceName = resolvedName,
+                leftPercent = 94,
+                rightPercent = 92,
+                casePercent = 80
+            ),
+            expand = expand
         )
-        pushActivity(earbuds, expand = expand)
+    }
+
+    fun triggerRingerPill(ringerState: RingerState) {
+        pushActivity(IslandActivity.RingerMode(ringerState), expand = false)
+        scheduleTransientDismiss<IslandActivity.RingerMode>(2400L)
+    }
+
+    private inline fun <reified T : IslandActivity> scheduleTransientDismiss(durationMs: Long?) {
+        transientAutoDismissJob?.cancel()
+        if (durationMs == null) return
+        transientAutoDismissJob = scope.launch {
+            delay(durationMs)
+            if (_state.value.primaryActivity is T && !_state.value.isExpanded) {
+                dismissActivityOfType<T>()
+            }
+        }
     }
 
     // --- Dual-Task Minimal Split Helper ---
@@ -533,64 +702,23 @@ object IslandStateRepository {
         )
         "call" -> IslandActivity.Call("Tania Castillo", "mobile", CallPhase.CONNECTED, elapsedSec = 8)
         else -> {
-            val track = IslandMediaCatalog.tracks[0]
-            IslandActivity.Media(
-                trackTitle = track.title,
-                artist = track.artist,
-                albumArtRes = track.albumArtRes,
-                isPlaying = true,
-                progress = 0.77f,
-                durationSec = track.durationSec,
-                trackIndex = 0
-            )
+            val live = lastLiveMediaSnapshot
+            if (live != null && _state.value.isLiveBridgeEnabled) {
+                live.toIslandMedia()
+            } else {
+                val track = IslandMediaCatalog.tracks[0]
+                IslandActivity.Media(
+                    trackTitle = track.title,
+                    artist = track.artist,
+                    albumArtRes = track.albumArtRes,
+                    isPlaying = true,
+                    progress = 0.77f,
+                    durationSec = track.durationSec,
+                    trackIndex = 0,
+                    sourceAppLabel = "Demo Player"
+                )
+            }
         }
-    }
-
-    // --- Live NotificationListener Bridge ---
-
-    fun onLiveNotificationReceived(
-        id: String,
-        sourceApp: String,
-        title: String,
-        message: String,
-        progress: Float?,
-        contentIntent: PendingIntent?
-    ) {
-        if (!_state.value.isLiveBridgeEnabled) return
-        val notif = IslandActivity.Notification(
-            id = id,
-            sourceApp = sourceApp,
-            title = title,
-            message = message,
-            timestamp = currentTimeString(),
-            progress = progress,
-            progressLabel = progress?.let { "${(it.coerceIn(0f, 1f) * 100).toInt()}%" },
-            contentIntent = contentIntent,
-            isLiveSource = true
-        )
-        pushActivity(notif, expand = true)
-        ensureTickerIfNeeded()
-    }
-
-    fun onLiveMediaSessionUpdated(
-        title: String,
-        artist: String,
-        artBitmap: Bitmap?,
-        isPlaying: Boolean
-    ) {
-        if (!_state.value.isLiveBridgeEnabled) return
-        val media = IslandActivity.Media(
-            trackTitle = title,
-            artist = artist,
-            albumArtRes = null,
-            albumArtBitmap = artBitmap,
-            isPlaying = isPlaying,
-            progress = 0.45f,
-            durationSec = 210,
-            isLiveSource = true
-        )
-        pushActivity(media, expand = false)
-        ensureTickerIfNeeded()
     }
 
     fun showTransientBanner(message: String) {
@@ -611,7 +739,6 @@ object IslandStateRepository {
             val newSecondary = when {
                 currentPrimary == null -> null
                 currentPrimary::class == activity::class -> currentSecondary
-                // Preserve ongoing background tasks (Media, Torch, Timer, Call) in the Minimal split bubble!
                 isPersistentBackgroundTask(currentPrimary) -> currentPrimary
                 else -> currentSecondary?.takeIf { it::class != activity::class }
             }
@@ -631,9 +758,7 @@ object IslandStateRepository {
                     secondaryActivity = null,
                     isExpanded = false
                 )
-                state.secondaryActivity is T -> state.copy(
-                    secondaryActivity = null
-                )
+                state.secondaryActivity is T -> state.copy(secondaryActivity = null)
                 else -> state
             }
         }
@@ -648,7 +773,7 @@ object IslandStateRepository {
         else -> false
     }
 
-    // --- Strictly Bounded Active Tickers (Zero Idle Loops) ---
+    // --- Strictly Bounded 1-Second Ticker (Zero Idle Loops) ---
 
     private fun stopTicker() {
         tickerJob?.cancel()
@@ -692,7 +817,13 @@ object IslandStateRepository {
     private fun tickActivity(activity: IslandActivity): IslandActivity = when (activity) {
         is IslandActivity.Media -> {
             if (!activity.isPlaying) activity
-            else {
+            else if (activity.isLiveSource) {
+                val live = lastLiveMediaSnapshot
+                if (live != null && live.durationMs > 0L) {
+                    val frac = (live.currentPositionMs().toFloat() / live.durationMs.toFloat()).coerceIn(0f, 1f)
+                    activity.copy(progress = frac)
+                } else activity
+            } else {
                 val step = 1f / activity.durationSec.coerceAtLeast(1)
                 val next = activity.progress + step
                 if (next >= 1f) {
@@ -707,7 +838,8 @@ object IslandStateRepository {
                         progress = 0f,
                         durationSec = nextTrack.durationSec,
                         trackIndex = nextIdx,
-                        isLiveSource = false
+                        isLiveSource = false,
+                        sourceAppLabel = "Demo Player"
                     )
                 } else {
                     activity.copy(progress = next)
@@ -722,10 +854,7 @@ object IslandStateRepository {
         is IslandActivity.Timer -> {
             if (activity.isRunning && activity.remainingSec > 0) {
                 val nextRem = activity.remainingSec - 1
-                activity.copy(
-                    remainingSec = nextRem,
-                    isRunning = nextRem > 0
-                )
+                activity.copy(remainingSec = nextRem, isRunning = nextRem > 0)
             } else activity
         }
         is IslandActivity.Notification -> {

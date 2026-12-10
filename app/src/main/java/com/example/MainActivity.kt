@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
                         onMediaPlayPause = studioViewModel::onMediaPlayPause,
                         onMediaNext = studioViewModel::onMediaNext,
                         onMediaSeek = studioViewModel::onMediaSeek,
+                        onMediaOpenApp = studioViewModel::onMediaOpenApp,
                         onNotificationOpen = studioViewModel::onNotificationOpen,
                         onNotificationDismiss = studioViewModel::onNotificationDismiss,
                         onCallAnswer = studioViewModel::onCallAnswer,

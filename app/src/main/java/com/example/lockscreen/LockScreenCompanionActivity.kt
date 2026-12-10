@@ -38,6 +38,10 @@ class LockScreenCompanionActivity : ComponentActivity() {
                     onMediaPlayPause = IslandStateRepository::toggleMediaPlayback,
                     onMediaNext = { IslandStateRepository.skipMedia(1) },
                     onMediaSeek = IslandStateRepository::seekMedia,
+                    onMediaOpenApp = {
+                        IslandStateRepository.openActiveMediaApp()
+                        requestUnlockAndFinish()
+                    },
                     onNotificationOpen = {
                         IslandStateRepository.openActiveNotification()
                         requestUnlockAndFinish()

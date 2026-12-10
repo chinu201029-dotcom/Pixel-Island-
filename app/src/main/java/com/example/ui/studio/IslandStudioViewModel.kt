@@ -58,6 +58,7 @@ class IslandStudioViewModel : ViewModel() {
     fun onMediaPlayPause() = IslandStateRepository.toggleMediaPlayback()
     fun onMediaNext() = IslandStateRepository.skipMedia(1)
     fun onMediaSeek(progress: Float) = IslandStateRepository.seekMedia(progress)
+    fun onMediaOpenApp() = IslandStateRepository.openActiveMediaApp()
     fun onNotificationOpen() = IslandStateRepository.openActiveNotification()
     fun onNotificationDismiss() = IslandStateRepository.dismissActiveNotification()
     fun onCallAnswer() = IslandStateRepository.answerCall()

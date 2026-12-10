@@ -1,6 +1,6 @@
 package com.example.ui.island
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -10,9 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -22,10 +20,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -34,10 +34,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.LocalIslandColors
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
- * Multi-bar iOS Dynamic Island waveform visualizer.
- * Mounts an animation loop ONLY when isAnimating is true (zero idle overhead).
+ * Zero-recomposition GPU Canvas waveform visualizer.
+ * Reads a single phase float strictly inside onDraw (Draw-phase only -> 0 recompositions/sec, 120fps smooth).
+ * Mounts zero animation loops when isAnimating == false.
  */
 @Composable
 fun DynamicWaveformBars(
@@ -50,75 +53,60 @@ fun DynamicWaveformBars(
 ) {
     val eqDesc = stringResource(R.string.cd_signal_bars)
     val count = barColors.size.coerceAtLeast(4)
+    val totalWidth = (barWidth * count) + (barSpacing * (count - 1))
 
-    if (!isAnimating) {
-        val restFractions = listOf(0.28f, 0.48f, 0.34f, 0.56f, 0.38f, 0.26f)
-        Row(
-            modifier = modifier
-                .height(barHeight)
-                .semantics { contentDescription = eqDesc },
-            horizontalArrangement = Arrangement.spacedBy(barSpacing),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(count) { idx ->
-                val color = barColors[idx % barColors.size]
-                Box(
-                    modifier = Modifier
-                        .width(barWidth)
-                        .height(barHeight * restFractions[idx % restFractions.size])
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(color.copy(alpha = 0.5f))
-                )
-            }
-        }
-        return
-    }
-
-    val transition = rememberInfiniteTransition(label = "island_waveform")
-    val durations = listOf(420, 340, 490, 370, 460, 390)
-    val minVals = listOf(0.20f, 0.30f, 0.24f, 0.32f, 0.22f, 0.26f)
-    val maxVals = listOf(0.86f, 1.00f, 0.78f, 0.96f, 0.88f, 0.76f)
-
-    val scales = List(count) { idx ->
+    val phaseState = if (isAnimating) {
+        val transition = rememberInfiniteTransition(label = "island_wave_phase")
         transition.animateFloat(
-            initialValue = minVals[idx % minVals.size],
-            targetValue = maxVals[idx % maxVals.size],
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
-                animation = tween(
-                    durationMillis = durations[idx % durations.size],
-                    delayMillis = idx * 42,
-                    easing = FastOutSlowInEasing
-                ),
-                repeatMode = RepeatMode.Reverse
+                animation = tween(durationMillis = 920, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
             ),
-            label = "wave_$idx"
+            label = "phase"
         )
+    } else {
+        null
     }
 
-    Row(
+    Canvas(
         modifier = modifier
+            .width(totalWidth)
             .height(barHeight)
-            .semantics { contentDescription = eqDesc },
-        horizontalArrangement = Arrangement.spacedBy(barSpacing),
-        verticalAlignment = Alignment.CenterVertically
+            .semantics { contentDescription = eqDesc }
     ) {
-        repeat(count) { idx ->
-            val color = barColors[idx % barColors.size]
-            Box(
-                modifier = Modifier
-                    .width(barWidth)
-                    .height(barHeight)
-                    .graphicsLayer { scaleY = scales[idx].value }
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(color)
+        val barW = barWidth.toPx()
+        val gap = barSpacing.toPx()
+        val corner = CornerRadius(barW / 2f, barW / 2f)
+        val phase = phaseState?.value
+
+        val restFractions = floatArrayOf(0.30f, 0.50f, 0.36f, 0.58f, 0.40f, 0.28f)
+        val freqMultipliers = floatArrayOf(1.0f, 1.4f, 1.15f, 1.6f, 1.25f, 1.5f)
+        val phaseOffsets = floatArrayOf(0.0f, 1.1f, 2.3f, 0.6f, 1.8f, 2.9f)
+
+        for (i in 0 until count) {
+            val fraction = if (phase != null) {
+                val wave = (sin((phase * freqMultipliers[i % 6]) + phaseOffsets[i % 6]) + 1f) * 0.5f
+                0.22f + (wave * 0.78f)
+            } else {
+                restFractions[i % restFractions.size]
+            }
+            val h = (size.height * fraction).coerceAtLeast(barW)
+            val topY = (size.height - h) * 0.5f
+            val x = i * (barW + gap)
+            val color = barColors[i % barColors.size].let { if (phase == null) it.copy(alpha = 0.48f) else it }
+
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x, topY),
+                size = Size(barW, h),
+                cornerRadius = corner
             )
         }
     }
 }
 
-/**
- * Apple-style circular progress ring for Charging, Earbuds battery, and Timer gauges.
- */
 @Composable
 fun CircularChargeRing(
     progress: Float,
@@ -159,9 +147,6 @@ fun CircularChargeRing(
     }
 }
 
-/**
- * Interactive pill scrub bar used for Media playback, Notification transfers, and Torch brightness.
- */
 @Composable
 fun IslandScrubBar(
     progress: Float,

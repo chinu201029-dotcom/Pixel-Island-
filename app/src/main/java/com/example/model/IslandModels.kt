@@ -3,6 +3,7 @@ package com.example.model
 import android.app.PendingIntent
 import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Immutable
 import com.example.R
 
 enum class CallPhase {
@@ -10,6 +11,13 @@ enum class CallPhase {
     CONNECTED
 }
 
+enum class RingerState(val label: String) {
+    SILENT("Silent"),
+    VIBRATE("Vibrate"),
+    RING("Ring")
+}
+
+@Immutable
 data class CutoutCalibration(
     val offsetYDp: Float = 8f,
     val offsetXDp: Float = 0f,
@@ -17,6 +25,7 @@ data class CutoutCalibration(
     val compactHeightDp: Float = 36f
 )
 
+@Immutable
 data class ShowcaseTrack(
     val title: String,
     val artist: String,
@@ -53,7 +62,9 @@ object IslandMediaCatalog {
     )
 }
 
+@Immutable
 sealed interface IslandActivity {
+    @Immutable
     data class Media(
         val trackTitle: String,
         val artist: String,
@@ -63,18 +74,25 @@ sealed interface IslandActivity {
         val progress: Float,
         val durationSec: Int,
         val trackIndex: Int = 0,
-        val isLiveSource: Boolean = false
+        val isLiveSource: Boolean = false,
+        val sourceAppLabel: String = "Demo Player"
     ) : IslandActivity
 
+    @Immutable
     data class Call(
         val callerName: String,
         val callerSubtitle: String,
         val phase: CallPhase = CallPhase.RINGING,
         val elapsedSec: Int = 0,
         val isMuted: Boolean = false,
-        val isSpeakerOn: Boolean = false
+        val isSpeakerOn: Boolean = false,
+        val notificationKey: String? = null,
+        val answerIntent: PendingIntent? = null,
+        val declineIntent: PendingIntent? = null,
+        val contentIntent: PendingIntent? = null
     ) : IslandActivity
 
+    @Immutable
     data class Notification(
         val id: String,
         val sourceApp: String,
@@ -87,6 +105,7 @@ sealed interface IslandActivity {
         val isLiveSource: Boolean = false
     ) : IslandActivity
 
+    @Immutable
     data class Torch(
         val isOn: Boolean = false,
         val brightnessFraction: Float = 0.75f,
@@ -96,6 +115,7 @@ sealed interface IslandActivity {
         val isHardwareAvailable: Boolean = false
     ) : IslandActivity
 
+    @Immutable
     data class Timer(
         val label: String = "Timer",
         val totalSec: Int = 60,
@@ -103,11 +123,13 @@ sealed interface IslandActivity {
         val isRunning: Boolean = true
     ) : IslandActivity
 
+    @Immutable
     data class Charging(
         val batteryPercent: Int = 86,
         val isCharging: Boolean = true
     ) : IslandActivity
 
+    @Immutable
     data class Earbuds(
         val deviceName: String = "AirPods Pro",
         val leftPercent: Int = 92,
@@ -115,8 +137,14 @@ sealed interface IslandActivity {
         val casePercent: Int = 78,
         val isConnected: Boolean = true
     ) : IslandActivity
+
+    @Immutable
+    data class RingerMode(
+        val ringerState: RingerState
+    ) : IslandActivity
 }
 
+@Immutable
 data class IslandUiState(
     val primaryActivity: IslandActivity? = null,
     val secondaryActivity: IslandActivity? = null,
@@ -126,6 +154,7 @@ data class IslandUiState(
     val liveBatteryPercent: Int = 86,
     val isDeviceCharging: Boolean = false,
     val connectedAudioDeviceName: String? = null,
+    val liveMediaAppName: String? = null,
     val isOverlayServiceRunning: Boolean = false,
     val isOverlayPermissionGranted: Boolean = false,
     val isNotificationAccessGranted: Boolean = false,

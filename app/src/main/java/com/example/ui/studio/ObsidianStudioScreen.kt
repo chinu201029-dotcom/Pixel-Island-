@@ -110,6 +110,16 @@ fun ObsidianStudioScreen(
                         )
                     }
 
+                    item(key = "live_connect_card") {
+                        LiveMusicConnectCard(
+                            isNotificationAccessGranted = uiState.isNotificationAccessGranted,
+                            liveMediaAppName = uiState.liveMediaAppName,
+                            isOverlayRunning = uiState.isOverlayServiceRunning,
+                            onGrantNotificationAccess = onOpenNotificationSettings,
+                            onToggleOverlay = onToggleSystemOverlay
+                        )
+                    }
+
                     item(key = "activity_launcher") {
                         ActivityLauncherPanel(
                             uiState = uiState,

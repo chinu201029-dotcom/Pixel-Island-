@@ -205,7 +205,8 @@ class OverlayForegroundService : Service() {
 
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
 
         return WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -349,6 +350,7 @@ class OverlayForegroundService : Service() {
         onMediaPlayPause = IslandStateRepository::toggleMediaPlayback,
         onMediaNext = { IslandStateRepository.skipMedia(1) },
         onMediaSeek = IslandStateRepository::seekMedia,
+        onMediaOpenApp = IslandStateRepository::openActiveMediaApp,
         onNotificationOpen = IslandStateRepository::openActiveNotification,
         onNotificationDismiss = IslandStateRepository::dismissActiveNotification,
         onCallAnswer = IslandStateRepository::answerCall,

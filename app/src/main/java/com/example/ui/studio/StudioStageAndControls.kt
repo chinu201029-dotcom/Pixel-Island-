@@ -194,6 +194,105 @@ fun DynamicIslandPreviewStage(
 }
 
 /**
+ * Prominent one-tap setup card for connecting Spotify, YouTube Music, real calls, and notifications
+ * via Android's Notification Access & MediaSessionManager.
+ */
+@Composable
+fun LiveMusicConnectCard(
+    isNotificationAccessGranted: Boolean,
+    liveMediaAppName: String?,
+    isOverlayRunning: Boolean,
+    onGrantNotificationAccess: () -> Unit,
+    onToggleOverlay: () -> Unit
+) {
+    val colors = LocalIslandColors.current
+    val shape = RoundedCornerShape(20.dp)
+    val connected = isNotificationAccessGranted
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                if (connected) colors.accentGreen.copy(alpha = 0.12f) else colors.studioCard
+            )
+            .border(
+                1.dp,
+                if (connected) colors.accentGreen.copy(alpha = 0.55f) else colors.accentBlue.copy(alpha = 0.65f),
+                shape
+            )
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (connected) colors.accentGreen else colors.accentBlue)
+                )
+                Text(
+                    text = if (connected) {
+                        liveMediaAppName?.let { "LIVE MEDIA · ${it.uppercase()}" }
+                            ?: "READY FOR SPOTIFY & YT MUSIC"
+                    } else {
+                        "CONNECT SPOTIFY, YT MUSIC & CALLS"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (connected) colors.accentGreen else colors.pureWhite
+                )
+            }
+        }
+
+        Text(
+            text = if (connected) {
+                "Play any song in Spotify or YouTube Music, or receive a call/notification — your Dynamic Island will control it live."
+            } else {
+                "Android requires Notification Access so Dynamic Island can read and control Spotify, YouTube Music, incoming calls, and live alerts."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.neutralSilver
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (!connected) {
+                IslandActionChip(
+                    label = "Connect Music & Alerts",
+                    icon = Icons.Filled.MusicNote,
+                    backgroundColor = colors.accentBlue,
+                    contentColor = colors.pureWhite,
+                    onClick = onGrantNotificationAccess,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_connect_music_button")
+                )
+            }
+            IslandActionChip(
+                label = if (isOverlayRunning) "Stop Overlay" else "Start Overlay",
+                icon = Icons.Filled.Layers,
+                backgroundColor = if (isOverlayRunning) colors.accentRed else colors.accentGreen,
+                contentColor = if (isOverlayRunning) colors.pureWhite else colors.darkInk,
+                onClick = onToggleOverlay,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("quick_start_overlay_button")
+            )
+        }
+    }
+}
+
+/**
  * Grid of all 9 Dynamic Island activity triggers including Torch, Media, Calls, Alerts, Timer, Charging, and Earbuds.
  */
 @Composable

@@ -20,7 +20,10 @@ import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +42,7 @@ import com.example.R
 import com.example.data.IslandStateRepository
 import com.example.model.CallPhase
 import com.example.model.IslandActivity
+import com.example.model.RingerState
 import com.example.ui.theme.LocalIslandColors
 import kotlin.math.roundToInt
 
@@ -302,6 +306,33 @@ fun CompactActivityContent(
                 }
             )
         }
+
+        is IslandActivity.RingerMode -> {
+            val (icon, accent) = when (activity.ringerState) {
+                RingerState.SILENT -> Icons.Filled.NotificationsOff to colors.accentRed
+                RingerState.VIBRATE -> Icons.Filled.Vibration to colors.accentAmber
+                RingerState.RING -> Icons.Filled.NotificationsActive to colors.pureWhite
+            }
+            CompactCutoutSplitRow(
+                cutoutGap = cutoutGap,
+                leading = {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = activity.ringerState.label,
+                        tint = accent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                },
+                trailing = {
+                    Text(
+                        text = activity.ringerState.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent,
+                        maxLines = 1
+                    )
+                }
+            )
+        }
     }
 }
 
@@ -382,6 +413,19 @@ fun MinimalBubbleContent(
                     imageVector = Icons.Filled.Notifications,
                     contentDescription = null,
                     tint = colors.accentBlue,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            is IslandActivity.RingerMode -> {
+                val (icon, accent) = when (activity.ringerState) {
+                    RingerState.SILENT -> Icons.Filled.NotificationsOff to colors.accentRed
+                    RingerState.VIBRATE -> Icons.Filled.Vibration to colors.accentAmber
+                    RingerState.RING -> Icons.Filled.NotificationsActive to colors.pureWhite
+                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = activity.ringerState.label,
+                    tint = accent,
                     modifier = Modifier.size(16.dp)
                 )
             }
